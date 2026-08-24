@@ -89,10 +89,14 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     }
 
     const newTransactions: Transaction[] = validRows.map((row, idx) => {
-      // Find matching category or create ID
-      let matchedCategory = categories.find(
-        (c) => c.type === row.type && (c.name.toLowerCase().includes(row.categoryName.toLowerCase()) || row.categoryName.toLowerCase().includes(c.name.toLowerCase()))
-      );
+      // Find matching category or create ID safely
+      const rowCatName = (row.categoryName || '').toLowerCase().trim();
+      let matchedCategory = categories.find((c) => {
+        if (c.type !== row.type) return false;
+        const cName = (c.name || '').toLowerCase().trim();
+        if (!rowCatName || !cName) return false;
+        return cName.includes(rowCatName) || rowCatName.includes(cName);
+      });
 
       if (!matchedCategory) {
         matchedCategory = categories.find((c) => c.type === row.type);

@@ -76,11 +76,21 @@ export const formatDate = (dateStr: string): string => {
   }
 };
 
-export const parseToISO = (dateStr: string): string => {
+export const parseToISO = (value: any): string => {
+  if (!value) return new Date().toISOString().split('T')[0];
+  
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  const dateStr = String(value).trim();
   if (!dateStr) return new Date().toISOString().split('T')[0];
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
   
-  // Handles DD/MM/YYYY or DD-MM-YYYY
+  // Handles DD/MM/YYYY or DD-MM-YYYY or MM/DD/YYYY
   const parts = dateStr.includes('/') ? dateStr.split('/') : dateStr.split('-');
   if (parts.length === 3) {
     let day = parts[0].padStart(2, '0');
@@ -93,5 +103,15 @@ export const parseToISO = (dateStr: string): string => {
     }
     return `${year}-${month}-${day}`;
   }
+  
+  // Try fallback Date parse
+  const parsed = new Date(dateStr);
+  if (!isNaN(parsed.getTime())) {
+    const year = parsed.getFullYear();
+    const month = String(parsed.getMonth() + 1).padStart(2, '0');
+    const day = String(parsed.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
   return dateStr;
 };

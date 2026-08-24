@@ -107,140 +107,222 @@ export const downloadExcelTemplate = () => {
 };
 
 /**
+ * Helper to normalize string for comparison (removes accents, lowercase, trim)
+ */
+const normalizeText = (text: any): string => {
+  if (text === undefined || text === null) return '';
+  return String(text)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+};
+
+/**
  * Parses an Excel or CSV file buffer
  */
 export const parseUploadedFile = (
   data: ArrayBuffer,
-  defaultCategories: AccountCategory[]
+  defaultCategories: AccountCategory[] = []
 ): ParsedRowResult[] => {
-  const workbook = XLSX.read(data, { type: 'array', cellDates: true });
-  const firstSheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[firstSheetName];
+  let workbook: XLSX.WorkBook;
+  try {
+    workbook = XLSX.read(data, { type: 'array', cellDates: true });
+  } catch (e: any) {
+    throw new Error('No se pudo abrir el archivo Excel. Verifica que no esté dañado.');
+  }
 
-  // Convert to array of objects or 2D array
-  const rawRows: any[] = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false });
-  if (!rawRows || rawRows.length < 2) return [];
+  if (!workbook || !workbook.SheetNames || workbook.SheetNames.length === 0) {
+    throw new Error('El archivo Excel no contiene ninguna hoja válida.');
+  }
 
   const results: ParsedRowResult[] = [];
 
-  // Look for header row index (looking for terms like Fecha, Concepto, Monto, tc, u$s)
-  let headerIndex = 0;
-  for (let i = 0; i < Math.min(rawRows.length, 10); i++) {
-    const row = rawRows[i];
-    if (Array.isArray(row)) {
-      const rowStr = row.join(' ').toLowerCase();
-      if (rowStr.includes('fecha') || rowStr.includes('concepto') || rowStr.includes('monto') || rowStr.includes('origen')) {
-        headerIndex = i;
-        break;
+  // Iterate over all sheets in the workbook (or first valid ones)
+  for (const sheetName of workbook.SheetNames) {
+    const worksheet = workbook.Sheets[sheetName];
+    if (!worksheet) continue;
+
+    // Convert to 2D array of strings/numbers
+    const rawRows: any[] = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false });
+    if (!rawRows || rawRows.length < 2) continue;
+
+    // Infer sheet context if sheet is named e.g. "Ingresos", "Mano de Obra", "Materiales"
+    const normSheetName = normalizeText(sheetName);
+    const sheetIsIncome = normSheetName.includes('ingreso') || normSheetName.includes('origen') || normSheetName.includes('aporte') || normSheetName.includes('venta');
+
+    // Look for header row index (looking for terms like Fecha, Concepto, Detalle, Monto, tc, u$s)
+    let headerIndex = -1;
+    for (let i = 0; i < Math.min(rawRows.length, 15); i++) {
+      const row = rawRows[i];
+      if (Array.isArray(row)) {
+        const rowStr = row.map(c => normalizeText(c)).join(' ');
+        if (
+          rowStr.includes('fecha') || 
+          rowStr.includes('concepto') || 
+          rowStr.includes('detalle') || 
+          rowStr.includes('descripcion') || 
+          rowStr.includes('monto') || 
+          rowStr.includes('importe') ||
+          rowStr.includes('origen')
+        ) {
+          headerIndex = i;
+          break;
+        }
       }
     }
-  }
 
-  const headers = (rawRows[headerIndex] || []).map((h: any) => String(h || '').trim().toLowerCase());
-
-  // Find column indices
-  const getColIdx = (keywords: string[]) => {
-    return headers.findIndex((h: string) => keywords.some(k => h.includes(k)));
-  };
-
-  const fechaIdx = getColIdx(['fecha']);
-  const tipoIdx = getColIdx(['tipo', 'origen', 'aplicacion']);
-  const rubroIdx = getColIdx(['rubro', 'cuenta', 'categoria']);
-  const conceptoIdx = getColIdx(['concepto', 'detalle', 'descripcion']);
-  const montoARSIdx = getColIdx(['monto $', 'pesos', 'monto', '$']);
-  const tcIdx = getColIdx(['t.c', 'tc', 'tipo de cambio', 'cambio']);
-  const montoUSDIdx = getColIdx(['u$s', 'usd', 'dolares', 'dólares']);
-  const provIdx = getColIdx(['proveedor', 'cliente', 'destinatario', 'pagado a', 'aportante']);
-  const medioIdx = getColIdx(['medio', 'forma de pago', 'pago']);
-
-  for (let i = headerIndex + 1; i < rawRows.length; i++) {
-    const row = rawRows[i];
-    if (!row || !Array.isArray(row) || row.length === 0) continue;
-
-    const errors: string[] = [];
-
-    // Extract concept
-    const conceptRaw = conceptoIdx !== -1 ? row[conceptoIdx] : row[1] || '';
-    const concept = String(conceptRaw || '').trim();
-    if (!concept) continue; // Skip completely empty concept lines
-
-    // Extract date
-    const dateRaw = fechaIdx !== -1 ? row[fechaIdx] : row[0];
-    const date = parseToISO(String(dateRaw || ''));
-
-    // Extract type & category
-    let type: 'ingreso' | 'egreso' = 'egreso';
-    let typeRaw = tipoIdx !== -1 ? String(row[tipoIdx] || '').toLowerCase() : '';
-    let categoryName = rubroIdx !== -1 ? String(row[rubroIdx] || '').trim() : '';
-
-    if (typeRaw.includes('ingreso') || typeRaw.includes('origen') || typeRaw.includes('aporte') || concept.toLowerCase().includes('aporte') || concept.toLowerCase().includes('vta. u$s')) {
-      type = 'ingreso';
-    } else {
-      type = 'egreso';
+    if (headerIndex === -1) {
+      // Fallback: assume header is row 0 if row 0 has at least 2 columns
+      headerIndex = 0;
     }
 
-    // Guess category from concept if not provided
-    if (!categoryName) {
-      const lowerC = concept.toLowerCase();
-      if (type === 'ingreso') {
-        if (lowerC.includes('vta') || lowerC.includes('u$s') || lowerC.includes('dolar')) {
-          categoryName = 'Venta de Divisas (u$s)';
-        } else if (lowerC.includes('tarjeta')) {
-          categoryName = 'Pagos con Tarjeta / Terceros';
-        } else {
-          categoryName = 'Aporte de Propietarios / Socios';
-        }
-      } else {
-        if (lowerC.includes('m.o') || lowerC.includes('mano de obra') || lowerC.includes('demolicion') || lowerC.includes('albanileria') || lowerC.includes('plomer') || lowerC.includes('techista')) {
+    const headerRow = rawRows[headerIndex];
+    if (!Array.isArray(headerRow)) continue;
+
+    const headers = headerRow.map((h: any) => normalizeText(h));
+
+    // Safe column finder function
+    const getColIdx = (keywords: string[]) => {
+      const normKeywords = keywords.map(k => normalizeText(k));
+      return headers.findIndex((h: string) => {
+        if (!h) return false;
+        return normKeywords.some(k => h.includes(k));
+      });
+    };
+
+    const fechaIdx = getColIdx(['fecha', 'date', 'dia', 'fec']);
+    const tipoIdx = getColIdx(['tipo', 'origen', 'aplicacion', 'movimiento']);
+    const rubroIdx = getColIdx(['rubro', 'cuenta', 'categoria', 'subrubro', 'item']);
+    const conceptoIdx = getColIdx(['concepto', 'detalle', 'descripcion', 'proveedor / detalle', 'observacion', 'motivo', 'gasto']);
+    const montoARSIdx = getColIdx(['monto $', 'monto pesos', 'pesos', 'monto ($)', 'importe ($)', 'total ($)', 'ars', '$', 'monto', 'importe', 'subtotal', 'total']);
+    const tcIdx = getColIdx(['t.c', 'tc', 'tipo de cambio', 'cambio', 'cotizacion', 't/c', 't.c.']);
+    const montoUSDIdx = getColIdx(['u$s', 'usd', 'monto u$s', 'monto usd', 'dolares', 'dolares (u$s)', 'dolares (usd)', 'u$d', 'us$']);
+    const provIdx = getColIdx(['proveedor', 'cliente', 'destinatario', 'pagado a', 'aportante', 'beneficiario']);
+    const medioIdx = getColIdx(['medio', 'forma de pago', 'pago', 'cuenta bancaria', 'canal']);
+
+    for (let i = headerIndex + 1; i < rawRows.length; i++) {
+      const row = rawRows[i];
+      if (!row || !Array.isArray(row) || row.length === 0) continue;
+
+      const errors: string[] = [];
+
+      // Extract concept/detail
+      let conceptRaw = '';
+      if (conceptoIdx !== -1 && row[conceptoIdx] !== undefined) {
+        conceptRaw = row[conceptoIdx];
+      } else if (rubroIdx !== -1 && row[rubroIdx] !== undefined) {
+        conceptRaw = row[rubroIdx];
+      } else if (row[1] !== undefined) {
+        conceptRaw = row[1];
+      } else if (row[0] !== undefined) {
+        conceptRaw = row[0];
+      }
+
+      const concept = String(conceptRaw || '').trim();
+      if (!concept) continue; // Skip empty concept lines
+
+      // Ignore summary / total rows
+      const normConcept = normalizeText(concept);
+      if (normConcept === 'total' || normConcept === 'totales' || normConcept === 'subtotal' || normConcept === 'saldo' || normConcept.startsWith('total ')) {
+        continue;
+      }
+
+      // Extract date safely
+      const dateRaw = fechaIdx !== -1 ? row[fechaIdx] : row[0];
+      const date = parseToISO(dateRaw);
+
+      // Extract type & category
+      let type: 'ingreso' | 'egreso' = sheetIsIncome ? 'ingreso' : 'egreso';
+      const typeRaw = tipoIdx !== -1 ? normalizeText(row[tipoIdx]) : '';
+      let categoryName = rubroIdx !== -1 && row[rubroIdx] !== undefined ? String(row[rubroIdx]).trim() : '';
+
+      if (
+        typeRaw.includes('ingreso') || 
+        typeRaw.includes('origen') || 
+        typeRaw.includes('aporte') || 
+        normConcept.includes('aporte') || 
+        normConcept.includes('vta. u$s') ||
+        normConcept.includes('venta divisas') ||
+        normConcept.includes('cobro')
+      ) {
+        type = 'ingreso';
+      } else if (typeRaw.includes('egreso') || typeRaw.includes('aplicacion') || typeRaw.includes('gasto') || typeRaw.includes('pago')) {
+        type = 'egreso';
+      }
+
+      // Guess category from concept or sheet name if not provided
+      if (!categoryName) {
+        const lowerC = normConcept;
+        if (normSheetName.includes('mano de obra') || normSheetName.includes('m.o')) {
           categoryName = 'Mano de Obra (M.O.)';
-        } else if (lowerC.includes('acopio') || lowerC.includes('material') || lowerC.includes('ceramica') || lowerC.includes('abertura') || lowerC.includes('caldera') || lowerC.includes('canilla')) {
+        } else if (normSheetName.includes('material')) {
           categoryName = 'Materiales y Acopios';
-        } else if (lowerC.includes('honorarios') || lowerC.includes('direccion') || lowerC.includes('arq')) {
-          categoryName = 'Honorarios y Dirección de Obra';
-        } else if (lowerC.includes('derechos') || lowerC.includes('visado') || lowerC.includes('permiso') || lowerC.includes('plano')) {
-          categoryName = 'Derechos de Construcción y Tasas';
-        } else if (lowerC.includes('volquete') || lowerC.includes('flete') || lowerC.includes('transporte')) {
-          categoryName = 'Logística, Fletes y Volquetes';
+        } else if (type === 'ingreso') {
+          if (lowerC.includes('vta') || lowerC.includes('u$s') || lowerC.includes('dolar') || lowerC.includes('divisa')) {
+            categoryName = 'Venta de Divisas (u$s)';
+          } else if (lowerC.includes('tarjeta')) {
+            categoryName = 'Pagos con Tarjeta / Terceros';
+          } else {
+            categoryName = 'Aporte de Propietarios / Socios';
+          }
         } else {
-          categoryName = 'Gastos Generales de Obra';
+          if (lowerC.includes('m.o') || lowerC.includes('mano de obra') || lowerC.includes('demolicion') || lowerC.includes('albanil') || lowerC.includes('plomer') || lowerC.includes('techista') || lowerC.includes('electric')) {
+            categoryName = 'Mano de Obra (M.O.)';
+          } else if (lowerC.includes('acopio') || lowerC.includes('material') || lowerC.includes('ceramica') || lowerC.includes('abertura') || lowerC.includes('caldera') || lowerC.includes('canilla') || lowerC.includes('cemento') || lowerC.includes('hierro') || lowerC.includes('pintura')) {
+            categoryName = 'Materiales y Acopios';
+          } else if (lowerC.includes('honorarios') || lowerC.includes('direccion') || lowerC.includes('arq') || lowerC.includes('ing.')) {
+            categoryName = 'Honorarios y Dirección de Obra';
+          } else if (lowerC.includes('derechos') || lowerC.includes('visado') || lowerC.includes('permiso') || lowerC.includes('plano') || lowerC.includes('tasa') || lowerC.includes('municipal')) {
+            categoryName = 'Derechos de Construcción y Tasas';
+          } else if (lowerC.includes('volquete') || lowerC.includes('flete') || lowerC.includes('transporte') || lowerC.includes('logistica')) {
+            categoryName = 'Logística, Fletes y Volquetes';
+          } else {
+            categoryName = 'Gastos Generales de Obra';
+          }
         }
       }
+
+      // Parse amounts & exchange rate
+      let amountARS = montoARSIdx !== -1 && row[montoARSIdx] !== undefined ? parseArgentineNumber(row[montoARSIdx]) : 0;
+      let exchangeRate = tcIdx !== -1 && row[tcIdx] !== undefined ? parseArgentineNumber(row[tcIdx]) : 0;
+      let amountUSD = montoUSDIdx !== -1 && row[montoUSDIdx] !== undefined ? parseArgentineNumber(row[montoUSDIdx]) : 0;
+
+      // Smart auto-calculation if one of the 3 values is missing
+      if (amountARS > 0 && exchangeRate > 0 && amountUSD === 0) {
+        amountUSD = Math.round((amountARS / exchangeRate) * 100) / 100;
+      } else if (amountUSD > 0 && exchangeRate > 0 && amountARS === 0) {
+        amountARS = Math.round(amountUSD * exchangeRate * 100) / 100;
+      } else if (amountARS > 0 && amountUSD > 0 && exchangeRate === 0) {
+        exchangeRate = Math.round((amountARS / amountUSD) * 100) / 100;
+      }
+
+      // Default exchange rate fallback if none provided
+      if (exchangeRate <= 0) {
+        exchangeRate = 1;
+      }
+
+      if (amountARS <= 0 && amountUSD <= 0) {
+        errors.push('El monto en pesos o dólares debe ser mayor a 0');
+      }
+
+      const payerOrRecipient = provIdx !== -1 && row[provIdx] !== undefined ? String(row[provIdx]).trim() : '';
+      const paymentMethod = medioIdx !== -1 && row[medioIdx] !== undefined ? String(row[medioIdx]).trim() : 'Transferencia';
+
+      results.push({
+        date,
+        concept,
+        type,
+        categoryName,
+        amountARS,
+        exchangeRate: exchangeRate || 1,
+        amountUSD,
+        payerOrRecipient,
+        paymentMethod,
+        isValid: errors.length === 0,
+        errors,
+      });
     }
-
-    // Parse amounts & exchange rate
-    let amountARS = montoARSIdx !== -1 ? parseArgentineNumber(row[montoARSIdx]) : 0;
-    let exchangeRate = tcIdx !== -1 ? parseArgentineNumber(row[tcIdx]) : 0;
-    let amountUSD = montoUSDIdx !== -1 ? parseArgentineNumber(row[montoUSDIdx]) : 0;
-
-    // Smart auto-calculation if one of the 3 is missing
-    if (amountARS > 0 && exchangeRate > 0 && amountUSD === 0) {
-      amountUSD = Math.round((amountARS / exchangeRate) * 100) / 100;
-    } else if (amountUSD > 0 && exchangeRate > 0 && amountARS === 0) {
-      amountARS = Math.round(amountUSD * exchangeRate * 100) / 100;
-    } else if (amountARS > 0 && amountUSD > 0 && exchangeRate === 0) {
-      exchangeRate = Math.round((amountARS / amountUSD) * 100) / 100;
-    }
-
-    if (amountARS <= 0 && amountUSD <= 0) {
-      errors.push('El monto en pesos o dólares debe ser mayor a 0');
-    }
-
-    const payerOrRecipient = provIdx !== -1 && row[provIdx] ? String(row[provIdx]).trim() : '';
-    const paymentMethod = medioIdx !== -1 && row[medioIdx] ? String(row[medioIdx]).trim() : 'Transferencia';
-
-    results.push({
-      date,
-      concept,
-      type,
-      categoryName,
-      amountARS,
-      exchangeRate: exchangeRate || 1,
-      amountUSD,
-      payerOrRecipient,
-      paymentMethod,
-      isValid: errors.length === 0,
-      errors,
-    });
   }
 
   return results;

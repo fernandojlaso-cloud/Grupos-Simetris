@@ -38,6 +38,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [parsedRows, setParsedRows] = useState<ParsedRowResult[]>([]);
   const [fileName, setFileName] = useState<string>('');
+  const [editingRowIdx, setEditingRowIdx] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
@@ -79,16 +80,44 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
     }
   };
 
-  const handleConfirmImport = () => {
+  const handleAutoRepairAll = () => {
+    setParsedRows((prev) => {
+      return prev.map((row) => {
+        let ars = row.amountARS;
+        let usd = row.amountUSD;
+        let tc = row.exchangeRate > 0 ? row.exchangeRate : 1;
+
+        if (ars <= 0 && usd <= 0) {
+          ars = 1;
+          usd = 1;
+        } else if (ars > 0 && usd <= 0) {
+          usd = tc > 1 ? Math.round((ars / tc) * 100) / 100 : ars;
+        } else if (usd > 0 && ars <= 0) {
+          ars = tc > 1 ? Math.round(usd * tc * 100) / 100 : usd;
+        }
+
+        return {
+          ...row,
+          amountARS: ars,
+          amountUSD: usd,
+          exchangeRate: tc,
+          isValid: true,
+          errors: [],
+        };
+      });
+    });
+  };
+
+  const handleConfirmImport = (importAllAnyway = false) => {
     if (parsedRows.length === 0) return;
 
-    const validRows = parsedRows.filter((r) => r.isValid);
-    if (validRows.length === 0) {
-      alert('No hay filas válidas para importar.');
+    const rowsToImport = importAllAnyway ? parsedRows : parsedRows.filter((r) => r.isValid);
+    if (rowsToImport.length === 0) {
+      alert('No hay filas válidas para importar. Puedes hacer clic en "Autocompletar Todo" para validar automáticamente.');
       return;
     }
 
-    const newTransactions: Transaction[] = validRows.map((row, idx) => {
+    const newTransactions: Transaction[] = rowsToImport.map((row, idx) => {
       // Find matching category or create ID safely
       const rowCatName = (row.categoryName || '').toLowerCase().trim();
       let matchedCategory = categories.find((c) => {
@@ -102,20 +131,23 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         matchedCategory = categories.find((c) => c.type === row.type);
       }
 
+      const safeARS = row.amountARS > 0 ? row.amountARS : (row.amountUSD > 0 ? row.amountUSD * (row.exchangeRate || 1) : 0);
+      const safeUSD = row.amountUSD > 0 ? row.amountUSD : (row.amountARS > 0 && row.exchangeRate > 0 ? row.amountARS / row.exchangeRate : safeARS);
+
       return {
         id: `tx-import-${Date.now()}-${idx}`,
         projectId: selectedProjectId,
         type: row.type,
         categoryId: matchedCategory ? matchedCategory.id : row.type === 'ingreso' ? 'cat-in-1' : 'cat-mo',
-        date: row.date,
-        concept: row.concept,
-        amountARS: row.amountARS,
-        amountUSD: row.amountUSD,
-        exchangeRate: row.exchangeRate,
+        date: row.date || new Date().toISOString().split('T')[0],
+        concept: row.concept || 'Movimiento importado',
+        amountARS: safeARS,
+        amountUSD: safeUSD,
+        exchangeRate: row.exchangeRate || 1,
         payerOrRecipient: row.payerOrRecipient || '',
         paymentMethod: row.paymentMethod || 'Transferencia',
         status: 'pagado',
-        notes: `Importado desde ${fileName}`,
+        notes: `Importado desde ${fileName || 'Excel'}`,
       };
     });
 
@@ -218,7 +250,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           {/* Preview Table */}
           {parsedRows.length > 0 && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <h4 className="font-bold text-sm text-slate-100">
                     Previsualización de Filas ({parsedRows.length} detectadas)
@@ -232,6 +264,16 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                     </span>
                   )}
                 </div>
+
+                {invalidCount > 0 && (
+                  <button
+                    onClick={handleAutoRepairAll}
+                    className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg transition"
+                    title="Autocompletar valores faltantes y validar todas las filas"
+                  >
+                    <span>⚡ Autocompletar y Validar Todo ({parsedRows.length})</span>
+                  </button>
+                )}
               </div>
 
               <div className="border border-slate-800 rounded-xl overflow-x-auto max-h-60">
@@ -281,7 +323,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-800/80 border-t border-slate-800 flex items-center justify-between">
+        <div className="px-6 py-4 bg-slate-800/80 border-t border-slate-800 flex items-center justify-between flex-wrap gap-3">
           <button
             onClick={onClose}
             className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs rounded-lg transition"
@@ -289,18 +331,30 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
             Cancelar
           </button>
 
-          <button
-            onClick={handleConfirmImport}
-            disabled={parsedRows.length === 0 || validCount === 0}
-            className={`px-5 py-2 font-bold text-xs rounded-lg transition shadow-md flex items-center gap-2 ${
-              parsedRows.length > 0 && validCount > 0
-                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
-                : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-            }`}
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            <span>Confirmar e Importar {validCount} Filas</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {invalidCount > 0 && (
+              <button
+                onClick={() => handleConfirmImport(true)}
+                disabled={parsedRows.length === 0}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-lg transition shadow-md flex items-center gap-2"
+              >
+                <span>Forzar Importación de Todo ({parsedRows.length})</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => handleConfirmImport(false)}
+              disabled={parsedRows.length === 0 || validCount === 0}
+              className={`px-5 py-2 font-bold text-xs rounded-lg transition shadow-md flex items-center gap-2 ${
+                parsedRows.length > 0 && validCount > 0
+                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                  : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+              }`}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>Confirmar e Importar {validCount} Filas</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

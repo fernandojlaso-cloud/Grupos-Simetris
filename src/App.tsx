@@ -38,6 +38,8 @@ import { TransactionModal } from './components/TransactionModal';
 import { CurrencyConverterModal } from './components/CurrencyConverterModal';
 import { ExcelImportModal } from './components/ExcelImportModal';
 import { ProjectModal } from './components/ProjectModal';
+import { UserManualModal } from './components/UserManualModal';
+import { GymDataLogo } from './components/GymDataLogo';
 import {
   initializeFirestoreData,
   subscribeToProjects,
@@ -67,12 +69,28 @@ export default function App() {
 
   const [categories, setCategories] = useState<AccountCategory[]>(() => {
     const saved = localStorage.getItem('obrafin_categories');
-    return saved ? JSON.parse(saved) : INITIAL_CATEGORIES;
+    if (!saved) return INITIAL_CATEGORIES;
+    try {
+      const parsed: AccountCategory[] = JSON.parse(saved);
+      const existingIds = new Set(parsed.map(c => c.id));
+      const missing = INITIAL_CATEGORIES.filter(c => !existingIds.has(c.id));
+      return [...parsed, ...missing];
+    } catch {
+      return INITIAL_CATEGORIES;
+    }
   });
 
   const [budgets, setBudgets] = useState<BudgetEstimate[]>(() => {
     const saved = localStorage.getItem('obrafin_budgets');
-    return saved ? JSON.parse(saved) : INITIAL_BUDGETS;
+    if (!saved) return INITIAL_BUDGETS;
+    try {
+      const parsed: BudgetEstimate[] = JSON.parse(saved);
+      const existingIds = new Set(parsed.map(b => b.id));
+      const missing = INITIAL_BUDGETS.filter(b => !existingIds.has(b.id));
+      return [...parsed, ...missing];
+    } catch {
+      return INITIAL_BUDGETS;
+    }
   });
 
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
@@ -98,6 +116,7 @@ export default function App() {
   const [isConverterOpen, setIsConverterOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
+  const [isManualOpen, setIsManualOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
 
   // Initialize Firestore and subscribe to real-time updates
@@ -449,6 +468,7 @@ export default function App() {
         onOpenImport={() => setIsImportModalOpen(true)}
         onExportExcel={handleExportExcel}
         onNewProject={() => handleOpenProjectModal()}
+        onOpenManual={() => setIsManualOpen(true)}
         totalIncomeARS={totalIncomeARS}
         totalIncomeUSD={totalIncomeUSD}
         totalExpenseARS={totalExpenseARS}
@@ -634,20 +654,37 @@ export default function App() {
 
       {/* Footer */}
       <footer className="border-t border-slate-800/80 py-4 bg-slate-950 text-slate-500 text-xs">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] tracking-widest text-slate-400 font-bold uppercase">GRUPO</span>
-            <span className="font-mono text-xs font-black text-[#8FA02A]">SIMETRIS</span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-400 font-medium">Control Financiero de Obras y Liquidaciones Bimonetarias ($ / u$s)</span>
+        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <GymDataLogo size="sm" />
+            <div className="h-4 w-px bg-slate-800 hidden sm:block" />
+            <span className="text-slate-400 font-medium hidden sm:inline">
+              Control Financiero de Obras y Liquidaciones Bimonetarias ($ / u$s)
+            </span>
           </div>
-          <span className="text-slate-500 text-[11px]">
-            {projects.length} Obras • {categories.length} Rubros • {transactions.length} Registros Activos
-          </span>
+
+          <div className="flex items-center gap-4 text-[11px]">
+            <button
+              onClick={() => setIsManualOpen(true)}
+              className="text-rose-400 hover:text-rose-300 font-semibold underline underline-offset-2 flex items-center gap-1 transition"
+            >
+              <span>📘 Abrir Manual de Usuario</span>
+            </button>
+            <span className="text-slate-700">•</span>
+            <span className="text-slate-500">
+              {projects.length} Obras • {categories.length} Rubros • {transactions.length} Registros
+            </span>
+          </div>
         </div>
       </footer>
 
       {/* MODALS */}
+      {/* User Manual Modal (GymData) */}
+      <UserManualModal
+        isOpen={isManualOpen}
+        onClose={() => setIsManualOpen(false)}
+      />
+
       {/* Transaction Modal (New / Edit) */}
       <TransactionModal
         isOpen={isTransactionModalOpen}

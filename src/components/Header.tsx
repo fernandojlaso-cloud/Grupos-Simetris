@@ -12,7 +12,8 @@ import {
   TrendingUp,
   AlertCircle,
   Cloud,
-  CheckCircle2
+  CheckCircle2,
+  BookOpen
 } from 'lucide-react';
 import { Project, Currency } from '../types';
 import { formatCurrency } from '../utils/formatters';
@@ -28,6 +29,7 @@ interface HeaderProps {
   onOpenImport: () => void;
   onExportExcel: () => void;
   onNewProject: () => void;
+  onOpenManual?: () => void;
   totalIncomeARS: number;
   totalIncomeUSD: number;
   totalExpenseARS: number;
@@ -45,6 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenImport,
   onExportExcel,
   onNewProject,
+  onOpenManual,
   totalIncomeARS,
   totalIncomeUSD,
   totalExpenseARS,
@@ -151,6 +154,19 @@ export const Header: React.FC<HeaderProps> = ({
               <ArrowRightLeft className="h-3.5 w-3.5 text-amber-400" />
               <span className="hidden sm:inline">Conversor</span>
             </button>
+
+            {/* Manual de Usuario / Guía GymData Button */}
+            {onOpenManual && (
+              <button
+                id="open-manual-btn"
+                onClick={onOpenManual}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 border border-rose-600/40 rounded-lg transition shadow-sm"
+                title="Ver Manual de Usuario & Guía Operativa para el Cliente (GymData)"
+              >
+                <BookOpen className="h-3.5 w-3.5 text-rose-400" />
+                <span className="hidden sm:inline">Manual de Usuario</span>
+              </button>
+            )}
 
             {/* Excel Import & Export */}
             <div className="flex items-center gap-1">

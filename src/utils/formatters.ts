@@ -39,16 +39,46 @@ export const parseArgentineNumber = (value: string | number | undefined | null):
   if (typeof value === 'number') return isNaN(value) ? 0 : value;
   
   let str = String(value).trim();
+  if (!str || str === '-' || str === 'N/A' || str === 'null') return 0;
+  
+  // Clean currency symbols and special chars ($, u$s, usd, ARS, spaces)
+  str = str.replace(/[$\s]/g, '');
+  str = str.replace(/u\$s/gi, '').replace(/usd/gi, '').replace(/ars/gi, '');
+  str = str.trim();
   if (!str) return 0;
-  
-  // Clean currency symbols and spaces
-  str = str.replace(/[$uSs\s]/gi, '');
-  
-  // Check if it's formatted with dot as thousands and comma as decimal (1.430.000,50)
+
+  // Pattern: 1.430.000,50 (both dot and comma)
   if (str.includes(',') && str.includes('.')) {
-    str = str.replace(/\./g, '').replace(',', '.');
+    // If dot comes before comma (1.234,56)
+    if (str.indexOf('.') < str.indexOf(',')) {
+      str = str.replace(/\./g, '').replace(',', '.');
+    } else {
+      // If comma comes before dot (1,234.56)
+      str = str.replace(/,/g, '');
+    }
   } else if (str.includes(',')) {
-    str = str.replace(',', '.');
+    // Only comma (e.g. 1500,50 or 1.500)
+    // If multiple commas, it's thousands separator
+    const commaCount = (str.match(/,/g) || []).length;
+    if (commaCount > 1) {
+      str = str.replace(/,/g, '');
+    } else {
+      str = str.replace(',', '.');
+    }
+  } else if (str.includes('.')) {
+    // Only dots (e.g. 7.500 or 150.000 or 175.50)
+    const dotCount = (str.match(/\./g) || []).length;
+    if (dotCount > 1) {
+      // Multiple dots: definitely thousands separator (e.g. 1.250.000)
+      str = str.replace(/\./g, '');
+    } else {
+      // Single dot: e.g. 7.500 (thousands in AR) vs 175.50 (decimal)
+      // If exactly 3 digits after dot, it's Argentine thousands (e.g. 7.500, 1.000, 150.000)
+      if (/^\d{1,3}\.\d{3}$/.test(str)) {
+        str = str.replace('.', '');
+      }
+      // Otherwise keep as decimal (e.g. 175.5 or 200.25)
+    }
   }
   
   const num = parseFloat(str);

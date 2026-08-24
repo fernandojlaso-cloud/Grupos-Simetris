@@ -26,52 +26,80 @@ const COLLECTIONS = {
   BUDGETS: 'budgets',
 };
 
-// Seed initial data to Firestore if database is fresh/empty
+// Seed initial data to Firestore if database is fresh/empty or missing contractor categories
 export async function initializeFirestoreData(): Promise<void> {
   try {
     const projectsSnap = await getDocs(query(collection(db, COLLECTIONS.PROJECTS), limit(1)));
-    if (!projectsSnap.empty) {
-      console.log('Firestore data already present. Skipping initial seeding.');
+    if (projectsSnap.empty) {
+      console.log('Fresh Firestore detected. Seeding initial Grupo SimetriS data...');
+
+      // Seed Projects
+      const projectBatch = writeBatch(db);
+      INITIAL_PROJECTS.forEach((p) => {
+        projectBatch.set(doc(db, COLLECTIONS.PROJECTS, p.id), p);
+      });
+      await projectBatch.commit();
+
+      // Seed Categories
+      const categoryBatch = writeBatch(db);
+      INITIAL_CATEGORIES.forEach((c) => {
+        categoryBatch.set(doc(db, COLLECTIONS.CATEGORIES, c.id), c);
+      });
+      await categoryBatch.commit();
+
+      // Seed Budgets
+      const budgetBatch = writeBatch(db);
+      INITIAL_BUDGETS.forEach((b) => {
+        budgetBatch.set(doc(db, COLLECTIONS.BUDGETS, b.id), b);
+      });
+      await budgetBatch.commit();
+
+      // Seed Transactions in chunks (due to Firestore 500 limit per batch)
+      const chunkSize = 250;
+      for (let i = 0; i < INITIAL_TRANSACTIONS.length; i += chunkSize) {
+        const chunk = INITIAL_TRANSACTIONS.slice(i, i + chunkSize);
+        const txBatch = writeBatch(db);
+        chunk.forEach((tx) => {
+          txBatch.set(doc(db, COLLECTIONS.TRANSACTIONS, tx.id), tx);
+        });
+        await txBatch.commit();
+      }
+
+      console.log('Initial Firestore seeding complete!');
       return;
     }
 
-    console.log('Fresh Firestore detected. Seeding initial Grupo SimetriS data...');
+    // Database already exists: verify if contractor cost centers are present, if not, add them seamlessly
+    const catSnaps = await getDocs(collection(db, COLLECTIONS.CATEGORIES));
+    const existingCatIds = new Set<string>();
+    catSnaps.forEach((d) => existingCatIds.add(d.id));
 
-    // Seed Projects
-    const projectBatch = writeBatch(db);
-    INITIAL_PROJECTS.forEach((p) => {
-      projectBatch.set(doc(db, COLLECTIONS.PROJECTS, p.id), p);
-    });
-    await projectBatch.commit();
-
-    // Seed Categories
-    const categoryBatch = writeBatch(db);
-    INITIAL_CATEGORIES.forEach((c) => {
-      categoryBatch.set(doc(db, COLLECTIONS.CATEGORIES, c.id), c);
-    });
-    await categoryBatch.commit();
-
-    // Seed Budgets
-    const budgetBatch = writeBatch(db);
-    INITIAL_BUDGETS.forEach((b) => {
-      budgetBatch.set(doc(db, COLLECTIONS.BUDGETS, b.id), b);
-    });
-    await budgetBatch.commit();
-
-    // Seed Transactions in chunks (due to Firestore 500 limit per batch)
-    const chunkSize = 250;
-    for (let i = 0; i < INITIAL_TRANSACTIONS.length; i += chunkSize) {
-      const chunk = INITIAL_TRANSACTIONS.slice(i, i + chunkSize);
-      const txBatch = writeBatch(db);
-      chunk.forEach((tx) => {
-        txBatch.set(doc(db, COLLECTIONS.TRANSACTIONS, tx.id), tx);
+    const missingCategories = INITIAL_CATEGORIES.filter((c) => !existingCatIds.has(c.id));
+    if (missingCategories.length > 0) {
+      console.log(`Syncing ${missingCategories.length} new contractor cost centers to Firestore...`);
+      const syncBatch = writeBatch(db);
+      missingCategories.forEach((c) => {
+        syncBatch.set(doc(db, COLLECTIONS.CATEGORIES, c.id), c);
       });
-      await txBatch.commit();
+      await syncBatch.commit();
     }
 
-    console.log('Initial Firestore seeding complete!');
+    // Check missing contractor budgets
+    const budgetSnaps = await getDocs(collection(db, COLLECTIONS.BUDGETS));
+    const existingBudgetIds = new Set<string>();
+    budgetSnaps.forEach((d) => existingBudgetIds.add(d.id));
+
+    const missingBudgets = INITIAL_BUDGETS.filter((b) => !existingBudgetIds.has(b.id));
+    if (missingBudgets.length > 0) {
+      console.log(`Syncing ${missingBudgets.length} contractor budget items to Firestore...`);
+      const budgetSyncBatch = writeBatch(db);
+      missingBudgets.forEach((b) => {
+        budgetSyncBatch.set(doc(db, COLLECTIONS.BUDGETS, b.id), b);
+      });
+      await budgetSyncBatch.commit();
+    }
   } catch (error) {
-    console.error('Error during initial Firestore data seeding:', error);
+    console.error('Error during Firestore data seeding/syncing:', error);
   }
 }
 

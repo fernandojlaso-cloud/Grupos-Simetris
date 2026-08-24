@@ -190,6 +190,62 @@ export const INITIAL_CATEGORIES: AccountCategory[] = [
     color: '#64748B',
     isDefault: true,
   },
+
+  // CENTROS DE COSTOS ESPECÍFICOS / CONTRATISTAS Y DESTAJOS S/PRESUPUESTO
+  {
+    id: 'cat-mo-walter',
+    type: 'egreso',
+    code: 'EGR-MO-WALT',
+    name: 'M.O. y Mat. - Motor y Filtro (Walter)',
+    description: 'Walter: M.O y materiales con motor y filtro s/presupuesto ($700.000)',
+    color: '#06B6D4',
+    isDefault: true,
+  },
+  {
+    id: 'cat-mo-laz-dem',
+    type: 'egreso',
+    code: 'EGR-MO-LAZ-DEM',
+    name: 'M.O. Demolición (Lázaro)',
+    description: 'Lázaro: M.O. demolición s/presupuesto ($1.430.000 + adicional $277.400)',
+    color: '#EF4444',
+    isDefault: true,
+  },
+  {
+    id: 'cat-mo-laz-alb',
+    type: 'egreso',
+    code: 'EGR-MO-LAZ-ALB',
+    name: 'M.O. Albañilería (Lázaro)',
+    description: 'Lázaro: M.O. albañilería general s/presupuesto ($4.600.000)',
+    color: '#3B82F6',
+    isDefault: true,
+  },
+  {
+    id: 'cat-mo-mig-plo',
+    type: 'egreso',
+    code: 'EGR-MO-MIG-PLO',
+    name: 'M.O. Plomería Completa (Miguel)',
+    description: 'Miguel: M.O. plomería completa s/presupuesto ($1.205.000)',
+    color: '#0284C7',
+    isDefault: true,
+  },
+  {
+    id: 'cat-mo-mar-ele',
+    type: 'egreso',
+    code: 'EGR-MO-MAR-ELE',
+    name: 'M.O. Electricista (Marcelo Meneghello)',
+    description: 'Marcelo Meneghello: M.O. electricista s/presupuesto ($461.000)',
+    color: '#EAB308',
+    isDefault: true,
+  },
+  {
+    id: 'cat-mo-car-pin',
+    type: 'egreso',
+    code: 'EGR-MO-CAR-PIN',
+    name: 'M.O. Pintura y Techados (Carlitos)',
+    description: 'Carlitos: M.O. pintura integral y techados',
+    color: '#E11D48',
+    isDefault: true,
+  },
 ];
 
 export const STANDARD_CONSTRUCTION_CATEGORIES: Omit<AccountCategory, 'id'>[] = [
@@ -199,7 +255,14 @@ export const STANDARD_CONSTRUCTION_CATEGORIES: Omit<AccountCategory, 'id'>[] = [
   { type: 'ingreso', code: 'ING-CERT', name: 'Certificados de Avance de Obra', description: 'Cobranza de certificados por avance porcentual', color: '#047857', isDefault: false },
   { type: 'ingreso', code: 'ING-EXT', name: 'Adicionales y Modificaciones', description: 'Trabajos no contemplados en contrato original', color: '#34D399', isDefault: false },
 
-  // Cuentas de Egresos
+  // Cuentas de Egresos - Contratistas & Subrubros
+  { type: 'egreso', code: 'EGR-MO-WALT', name: 'M.O. y Mat. - Motor y Filtro (Walter)', description: 'M.O y materiales con motor y filtro s/presupuesto ($700.000)', color: '#06B6D4', isDefault: false },
+  { type: 'egreso', code: 'EGR-MO-LAZ-DEM', name: 'M.O. Demolición (Lázaro)', description: 'M.O. demolición s/presupuesto ($1.430.000 + adicional $277.400)', color: '#EF4444', isDefault: false },
+  { type: 'egreso', code: 'EGR-MO-LAZ-ALB', name: 'M.O. Albañilería (Lázaro)', description: 'M.O. albañilería s/presupuesto ($4.600.000)', color: '#3B82F6', isDefault: false },
+  { type: 'egreso', code: 'EGR-MO-MIG-PLO', name: 'M.O. Plomería Completa (Miguel)', description: 'M.O. plomería completa s/presupuesto ($1.205.000)', color: '#0284C7', isDefault: false },
+  { type: 'egreso', code: 'EGR-MO-MAR-ELE', name: 'M.O. Electricista (Marcelo Meneghello)', description: 'M.O. electricista s/presupuesto ($461.000)', color: '#EAB308', isDefault: false },
+  { type: 'egreso', code: 'EGR-MO-CAR-PIN', name: 'M.O. Pintura y Techados (Carlitos)', description: 'M.O. pintura y techados', color: '#E11D48', isDefault: false },
+
   { type: 'egreso', code: 'EGR-MO', name: 'Mano de Obra Principal', description: 'Albañilería general, replanteo, demoliciones y cuadrillas', color: '#3B82F6', isDefault: false },
   { type: 'egreso', code: 'EGR-ESTR', name: 'Hormigón Elaborado y Estructura', description: 'Mixer, bombas pluma, hierros conformados y encofrados', color: '#2563EB', isDefault: false },
   { type: 'egreso', code: 'EGR-SUEL', name: 'Movimiento de Suelos y Cimientos', description: 'Excavaciones, tosca compactada, zanjeo y pilotines', color: '#854D0E', isDefault: false },
@@ -223,6 +286,54 @@ export const STANDARD_CONSTRUCTION_CATEGORIES: Omit<AccountCategory, 'id'>[] = [
 
 export const INITIAL_BUDGETS: BudgetEstimate[] = [
   // Presupuesto para CASA MILY y FER CARACAS 2672
+  {
+    id: 'bud-walter',
+    projectId: 'proj-1',
+    categoryId: 'cat-mo-walter',
+    budgetedARS: 700000,
+    budgetedUSD: 3888.89,
+    notes: 'Walter M.O y materiales con motor y filtro s/presupuesto $700.000',
+  },
+  {
+    id: 'bud-laz-dem',
+    projectId: 'proj-1',
+    categoryId: 'cat-mo-laz-dem',
+    budgetedARS: 1707400,
+    budgetedUSD: 9485.55,
+    notes: 'Lázaro M.O. demolición s/presupuesto $1.430.000 + adicional $277.400',
+  },
+  {
+    id: 'bud-laz-alb',
+    projectId: 'proj-1',
+    categoryId: 'cat-mo-laz-alb',
+    budgetedARS: 4600000,
+    budgetedUSD: 25555.56,
+    notes: 'Lázaro M.O. albañilería s/presupuesto $4.600.000',
+  },
+  {
+    id: 'bud-mig-plo',
+    projectId: 'proj-1',
+    categoryId: 'cat-mo-mig-plo',
+    budgetedARS: 1205000,
+    budgetedUSD: 6694.44,
+    notes: 'Miguel M.O. plomería completa s/presupuesto $1.205.000',
+  },
+  {
+    id: 'bud-mar-ele',
+    projectId: 'proj-1',
+    categoryId: 'cat-mo-mar-ele',
+    budgetedARS: 461000,
+    budgetedUSD: 2561.11,
+    notes: 'Marcelo Meneghello M.O. electricista s/presupuesto $461.000',
+  },
+  {
+    id: 'bud-car-pin',
+    projectId: 'proj-1',
+    categoryId: 'cat-mo-car-pin',
+    budgetedARS: 850000,
+    budgetedUSD: 4722.22,
+    notes: 'Carlitos M.O. pintura y techados',
+  },
   {
     id: 'bud-1',
     projectId: 'proj-1',

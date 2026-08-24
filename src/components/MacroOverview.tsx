@@ -9,7 +9,9 @@ import {
   DollarSign, 
   Layers, 
   ShieldCheck, 
-  AlertCircle 
+  AlertCircle,
+  Edit2,
+  Trash2
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -34,6 +36,8 @@ interface MacroOverviewProps {
   currency: Currency;
   onSelectProject: (id: string) => void;
   onNewProject: () => void;
+  onEditProject?: (p: Project) => void;
+  onDeleteProject?: (id: string) => void;
 }
 
 export const MacroOverview: React.FC<MacroOverviewProps> = ({
@@ -44,6 +48,8 @@ export const MacroOverview: React.FC<MacroOverviewProps> = ({
   currency,
   onSelectProject,
   onNewProject,
+  onEditProject,
+  onDeleteProject,
 }) => {
   // Aggregate stats per project
   const projectStats = useMemo(() => {
@@ -304,7 +310,38 @@ export const MacroOverview: React.FC<MacroOverviewProps> = ({
 
                   <div className="flex items-center justify-between text-[10px] text-slate-500 mt-2">
                     <span>{p.txCount} movimientos</span>
-                    <span>Presupuesto: {formatCurrency(budget, currency)}</span>
+                    <div className="flex items-center gap-2">
+                      {onEditProject && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rawProj = projects.find(pr => pr.id === p.id);
+                            if (rawProj) onEditProject(rawProj);
+                          }}
+                          className="p-1 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded transition"
+                          title="Editar obra"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {onDeleteProject && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (confirm(`¿Estás seguro de eliminar la obra "${p.name}"?`)) {
+                              onDeleteProject(p.id);
+                            }
+                          }}
+                          className="p-1 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded transition"
+                          title="Eliminar obra"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <span>Presupuesto: {formatCurrency(budget, currency)}</span>
+                    </div>
                   </div>
                 </div>
               </div>

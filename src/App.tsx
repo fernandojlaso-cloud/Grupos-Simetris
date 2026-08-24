@@ -38,9 +38,28 @@ import { TransactionModal } from './components/TransactionModal';
 import { CurrencyConverterModal } from './components/CurrencyConverterModal';
 import { ExcelImportModal } from './components/ExcelImportModal';
 import { ProjectModal } from './components/ProjectModal';
+import {
+  initializeFirestoreData,
+  subscribeToProjects,
+  subscribeToCategories,
+  subscribeToTransactions,
+  subscribeToBudgets,
+  saveProjectToFirestore,
+  updateProjectInFirestore,
+  deleteProjectFromFirestore,
+  saveCategoryToFirestore,
+  saveBatchCategoriesToFirestore,
+  updateCategoryInFirestore,
+  deleteCategoryFromFirestore,
+  saveTransactionToFirestore,
+  saveBatchTransactionsToFirestore,
+  updateTransactionInFirestore,
+  deleteTransactionFromFirestore,
+  saveBudgetToFirestore,
+} from './services/firestoreService';
 
 export default function App() {
-  // Local storage state initialization
+  // Real-time Firestore state with localStorage fallback
   const [projects, setProjects] = useState<Project[]>(() => {
     const saved = localStorage.getItem('obrafin_projects');
     return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
@@ -66,6 +85,8 @@ export default function App() {
     return (saved as Currency) || 'ARS';
   });
 
+  const [isCloudConnected, setIsCloudConnected] = useState(false);
+
   const [selectedProjectId, setSelectedProjectId] = useState<string>('proj-1'); // Default to Casa Mily & Fer
   const [activeTab, setActiveTab] = useState<'ingresos' | 'egresos' | 'desvios' | 'macro' | 'cuentas'>('egresos');
 
@@ -77,8 +98,59 @@ export default function App() {
   const [isConverterOpen, setIsConverterOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
 
-  // Sync to localStorage
+  // Initialize Firestore and subscribe to real-time updates
+  useEffect(() => {
+    let unsubProjects: (() => void) | undefined;
+    let unsubCategories: (() => void) | undefined;
+    let unsubTransactions: (() => void) | undefined;
+    let unsubBudgets: (() => void) | undefined;
+
+    const setupFirestore = async () => {
+      try {
+        await initializeFirestoreData();
+        setIsCloudConnected(true);
+
+        unsubProjects = subscribeToProjects((cloudProjects) => {
+          if (cloudProjects.length > 0) {
+            setProjects(cloudProjects);
+          }
+        });
+
+        unsubCategories = subscribeToCategories((cloudCategories) => {
+          if (cloudCategories.length > 0) {
+            setCategories(cloudCategories);
+          }
+        });
+
+        unsubTransactions = subscribeToTransactions((cloudTransactions) => {
+          if (cloudTransactions.length > 0) {
+            setTransactions(cloudTransactions);
+          }
+        });
+
+        unsubBudgets = subscribeToBudgets((cloudBudgets) => {
+          if (cloudBudgets.length > 0) {
+            setBudgets(cloudBudgets);
+          }
+        });
+      } catch (err) {
+        console.error('Error initializing Firestore realtime sync:', err);
+      }
+    };
+
+    setupFirestore();
+
+    return () => {
+      if (unsubProjects) unsubProjects();
+      if (unsubCategories) unsubCategories();
+      if (unsubTransactions) unsubTransactions();
+      if (unsubBudgets) unsubBudgets();
+    };
+  }, []);
+
+  // Sync to localStorage as offline safety buffer
   useEffect(() => {
     localStorage.setItem('obrafin_projects', JSON.stringify(projects));
   }, [projects]);
@@ -122,7 +194,7 @@ export default function App() {
     .filter((t) => t.type === 'egreso')
     .reduce((acc, t) => acc + t.amountUSD, 0);
 
-  // Transaction Handlers
+  // Transaction Handlers with Firestore Persistence
   const handleOpenNewTransaction = (type: TransactionType) => {
     setModalTransactionType(type);
     setEditingTransaction(null);
@@ -135,97 +207,206 @@ export default function App() {
     setIsTransactionModalOpen(true);
   };
 
-  const handleSaveTransaction = (txData: Omit<Transaction, 'id'>, editId?: string) => {
+  const handleSaveTransaction = async (txData: Omit<Transaction, 'id'>, editId?: string) => {
     if (editId) {
+      const updatedTx = { ...txData, id: editId };
       setTransactions((prev) =>
-        prev.map((t) => (t.id === editId ? { ...txData, id: editId } : t))
+        prev.map((t) => (t.id === editId ? updatedTx : t))
       );
+      try {
+        await updateTransactionInFirestore(editId, txData);
+      } catch (err) {
+        console.error('Error updating transaction in Firestore:', err);
+      }
     } else {
       const newTx: Transaction = {
         ...txData,
         id: `tx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       };
       setTransactions((prev) => [newTx, ...prev]);
+      try {
+        await saveTransactionToFirestore(newTx);
+      } catch (err) {
+        console.error('Error saving new transaction to Firestore:', err);
+      }
     }
   };
 
-  const handleDeleteTransaction = (id: string) => {
+  const handleDeleteTransaction = async (id: string) => {
     if (confirm('¿Estás seguro de eliminar este registro?')) {
       setTransactions((prev) => prev.filter((t) => t.id !== id));
+      try {
+        await deleteTransactionFromFirestore(id);
+      } catch (err) {
+        console.error('Error deleting transaction from Firestore:', err);
+      }
     }
   };
 
-  // Category Handlers
-  const handleAddCategory = (catData: Omit<AccountCategory, 'id'>) => {
+  // Category Handlers with Firestore Persistence
+  const handleAddCategory = async (catData: Omit<AccountCategory, 'id'>) => {
     const newCat: AccountCategory = {
       ...catData,
       id: `cat-${Date.now()}`,
     };
     setCategories((prev) => [...prev, newCat]);
+    try {
+      await saveCategoryToFirestore(newCat);
+    } catch (err) {
+      console.error('Error adding category to Firestore:', err);
+    }
   };
 
-  const handleUpdateCategory = (id: string, updated: Partial<AccountCategory>) => {
+  const handleUpdateCategory = async (id: string, updated: Partial<AccountCategory>) => {
     setCategories((prev) =>
       prev.map((c) => (c.id === id ? { ...c, ...updated } : c))
     );
+    try {
+      await updateCategoryInFirestore(id, updated);
+    } catch (err) {
+      console.error('Error updating category in Firestore:', err);
+    }
   };
 
-  const handleDeleteCategory = (id: string) => {
+  const handleDeleteCategory = async (id: string) => {
     setCategories((prev) => prev.filter((c) => c.id !== id));
+    try {
+      await deleteCategoryFromFirestore(id);
+    } catch (err) {
+      console.error('Error deleting category from Firestore:', err);
+    }
   };
 
-  // Project Handlers
-  const handleAddProject = (projData: Omit<Project, 'id'>) => {
+  const handleAddBatchCategories = async (newCats: Omit<AccountCategory, 'id'>[]) => {
+    const formatted: AccountCategory[] = newCats.map((cat, idx) => ({
+      ...cat,
+      id: `cat-batch-${Date.now()}-${idx}`,
+    }));
+    setCategories((prev) => [...prev, ...formatted]);
+    try {
+      await saveBatchCategoriesToFirestore(formatted);
+    } catch (err) {
+      console.error('Error batch adding categories to Firestore:', err);
+    }
+  };
+
+  // Project Handlers with Firestore Persistence
+  const handleOpenProjectModal = (projToEdit?: Project) => {
+    setEditingProject(projToEdit || null);
+    setIsProjectModalOpen(true);
+  };
+
+  const handleAddProject = async (projData: Omit<Project, 'id'>) => {
     const newProj: Project = {
       ...projData,
       id: `proj-${Date.now()}`,
     };
     setProjects((prev) => [...prev, newProj]);
     setSelectedProjectId(newProj.id);
+    try {
+      await saveProjectToFirestore(newProj);
+    } catch (err) {
+      console.error('Error saving project to Firestore:', err);
+    }
   };
 
-  const handleUpdateProject = (id: string, updated: Partial<Project>) => {
+  const handleUpdateProject = async (id: string, updated: Partial<Project>) => {
     setProjects((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...updated } : p))
     );
+    try {
+      await updateProjectInFirestore(id, updated);
+    } catch (err) {
+      console.error('Error updating project in Firestore:', err);
+    }
   };
 
-  // Budget Handlers
-  const handleUpdateBudget = (
+  const handleSaveProject = async (projData: Omit<Project, 'id'>, editId?: string) => {
+    if (editId) {
+      await handleUpdateProject(editId, projData);
+    } else {
+      await handleAddProject(projData);
+    }
+    setIsProjectModalOpen(false);
+    setEditingProject(null);
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    // 1. Remove project locally
+    setProjects((prev) => {
+      const filtered = prev.filter((p) => p.id !== projectId);
+      if (selectedProjectId === projectId) {
+        setSelectedProjectId(filtered.length > 0 ? filtered[0].id : 'macro');
+      }
+      return filtered;
+    });
+
+    // 2. Remove associated transactions locally
+    setTransactions((prev) => prev.filter((t) => t.projectId !== projectId));
+
+    // 3. Remove associated budgets locally
+    setBudgets((prev) => prev.filter((b) => b.projectId !== projectId));
+
+    // 4. Delete in Firestore
+    try {
+      await deleteProjectFromFirestore(projectId);
+    } catch (err) {
+      console.error('Error deleting project in Firestore:', err);
+    }
+  };
+
+  // Budget Handlers with Firestore Persistence
+  const handleUpdateBudget = async (
     projectId: string,
     categoryId: string,
     budgetedARS: number,
     budgetedUSD: number
   ) => {
+    let targetBudget: BudgetEstimate;
     setBudgets((prev) => {
       const existing = prev.find(
         (b) => b.projectId === projectId && b.categoryId === categoryId
       );
       if (existing) {
+        targetBudget = { ...existing, budgetedARS, budgetedUSD };
         return prev.map((b) =>
-          b.id === existing.id
-            ? { ...b, budgetedARS, budgetedUSD }
-            : b
+          b.id === existing.id ? targetBudget : b
         );
       } else {
-        return [
-          ...prev,
-          {
-            id: `bud-${Date.now()}`,
-            projectId,
-            categoryId,
-            budgetedARS,
-            budgetedUSD,
-          },
-        ];
+        targetBudget = {
+          id: `bud-${Date.now()}`,
+          projectId,
+          categoryId,
+          budgetedARS,
+          budgetedUSD,
+        };
+        return [...prev, targetBudget];
       }
     });
+
+    try {
+      const current = budgets.find(
+        (b) => b.projectId === projectId && b.categoryId === categoryId
+      );
+      const toSave: BudgetEstimate = current 
+        ? { ...current, budgetedARS, budgetedUSD }
+        : { id: `bud-${Date.now()}`, projectId, categoryId, budgetedARS, budgetedUSD };
+      await saveBudgetToFirestore(toSave);
+    } catch (err) {
+      console.error('Error saving budget to Firestore:', err);
+    }
   };
 
-  // Excel Import Handler
-  const handleImportSuccess = (imported: Transaction[]) => {
+  // Excel Import Handler with Firestore Batch Persistence
+  const handleImportSuccess = async (imported: Transaction[]) => {
     setTransactions((prev) => [...imported, ...prev]);
-    alert(`¡Se importaron exitosamente ${imported.length} movimientos al sistema!`);
+    try {
+      await saveBatchTransactionsToFirestore(imported);
+      alert(`¡Se importaron y guardaron exitosamente en la nube ${imported.length} movimientos!`);
+    } catch (err) {
+      console.error('Error batch saving transactions to Firestore:', err);
+      alert(`¡Se importaron ${imported.length} movimientos al sistema!`);
+    }
   };
 
   // Excel Export Handler
@@ -267,11 +448,12 @@ export default function App() {
         onOpenConverter={() => setIsConverterOpen(true)}
         onOpenImport={() => setIsImportModalOpen(true)}
         onExportExcel={handleExportExcel}
-        onNewProject={() => setIsProjectModalOpen(true)}
+        onNewProject={() => handleOpenProjectModal()}
         totalIncomeARS={totalIncomeARS}
         totalIncomeUSD={totalIncomeUSD}
         totalExpenseARS={totalExpenseARS}
         totalExpenseUSD={totalExpenseUSD}
+        isCloudSynced={isCloudConnected}
       />
 
       {/* Main Tab Navigation Bar */}
@@ -428,7 +610,9 @@ export default function App() {
               setSelectedProjectId(id);
               setActiveTab('egresos');
             }}
-            onNewProject={() => setIsProjectModalOpen(true)}
+            onNewProject={() => handleOpenProjectModal()}
+            onEditProject={handleOpenProjectModal}
+            onDeleteProject={handleDeleteProject}
           />
         )}
 
@@ -437,10 +621,13 @@ export default function App() {
             categories={categories}
             projects={projects}
             onAddCategory={handleAddCategory}
+            onAddBatchCategories={handleAddBatchCategories}
             onUpdateCategory={handleUpdateCategory}
             onDeleteCategory={handleDeleteCategory}
             onAddProject={handleAddProject}
             onUpdateProject={handleUpdateProject}
+            onDeleteProject={handleDeleteProject}
+            onOpenProjectModal={handleOpenProjectModal}
           />
         )}
       </main>
@@ -490,11 +677,15 @@ export default function App() {
         onImportSuccess={handleImportSuccess}
       />
 
-      {/* New Project Modal */}
+      {/* Project Modal (New / Edit) */}
       <ProjectModal
         isOpen={isProjectModalOpen}
-        onClose={() => setIsProjectModalOpen(false)}
-        onSave={handleAddProject}
+        onClose={() => {
+          setIsProjectModalOpen(false);
+          setEditingProject(null);
+        }}
+        onSave={handleSaveProject}
+        editingProject={editingProject}
       />
     </div>
   );

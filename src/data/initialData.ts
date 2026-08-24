@@ -137,6 +137,51 @@ export const INITIAL_CATEGORIES: AccountCategory[] = [
     isDefault: true,
   },
   {
+    id: 'cat-piso',
+    type: 'egreso',
+    code: 'EGR-PIS',
+    name: 'Pisos y Revestimientos',
+    description: 'Porcelanatos, cerámicos, zócalos, adhesivos y pastinas',
+    color: '#D97706',
+    isDefault: true,
+  },
+  {
+    id: 'cat-aber',
+    type: 'egreso',
+    code: 'EGR-ABER',
+    name: 'Aberturas y Carpinterías',
+    description: 'Aberturas de aluminio DVH, madera, portones y herrajes',
+    color: '#0284C7',
+    isDefault: true,
+  },
+  {
+    id: 'cat-pint',
+    type: 'egreso',
+    code: 'EGR-PINT',
+    name: 'Pintura y Terminaciones',
+    description: 'Látex interior/exterior, enduido, fijadores y selladores',
+    color: '#E11D48',
+    isDefault: true,
+  },
+  {
+    id: 'cat-clim',
+    type: 'egreso',
+    code: 'EGR-CLIM',
+    name: 'Climatización y Calefacción',
+    description: 'Piso radiante, calderas, radiadores y splits frío/calor',
+    color: '#7C3AED',
+    isDefault: true,
+  },
+  {
+    id: 'cat-herr',
+    type: 'egreso',
+    code: 'EGR-HERR',
+    name: 'Herrería y Estructuras',
+    description: 'Estructuras metálicas, perfiles, barandas y herrería de obra',
+    color: '#475569',
+    isDefault: true,
+  },
+  {
     id: 'cat-gen',
     type: 'egreso',
     code: 'EGR-GEN',
@@ -145,6 +190,35 @@ export const INITIAL_CATEGORIES: AccountCategory[] = [
     color: '#64748B',
     isDefault: true,
   },
+];
+
+export const STANDARD_CONSTRUCTION_CATEGORIES: Omit<AccountCategory, 'id'>[] = [
+  // Cuentas de Ingresos
+  { type: 'ingreso', code: 'ING-APORT', name: 'Aportes de Capital / Comitentes', description: 'Ingresos y transferencias directas de propietarios o socios inversores', color: '#10B981', isDefault: false },
+  { type: 'ingreso', code: 'ING-USD', name: 'Venta / Canje de Dólares (u$s)', description: 'Liquidación de divisas a tipo de cambio de mercado', color: '#059669', isDefault: false },
+  { type: 'ingreso', code: 'ING-CERT', name: 'Certificados de Avance de Obra', description: 'Cobranza de certificados por avance porcentual', color: '#047857', isDefault: false },
+  { type: 'ingreso', code: 'ING-EXT', name: 'Adicionales y Modificaciones', description: 'Trabajos no contemplados en contrato original', color: '#34D399', isDefault: false },
+
+  // Cuentas de Egresos
+  { type: 'egreso', code: 'EGR-MO', name: 'Mano de Obra Principal', description: 'Albañilería general, replanteo, demoliciones y cuadrillas', color: '#3B82F6', isDefault: false },
+  { type: 'egreso', code: 'EGR-ESTR', name: 'Hormigón Elaborado y Estructura', description: 'Mixer, bombas pluma, hierros conformados y encofrados', color: '#2563EB', isDefault: false },
+  { type: 'egreso', code: 'EGR-SUEL', name: 'Movimiento de Suelos y Cimientos', description: 'Excavaciones, tosca compactada, zanjeo y pilotines', color: '#854D0E', isDefault: false },
+  { type: 'egreso', code: 'EGR-MAT', name: 'Materiales Gruesos y Áridos', description: 'Ladrillos huecos/portantes, cemento, cal, arena y mallas', color: '#F59E0B', isDefault: false },
+  { type: 'egreso', code: 'EGR-ABER', name: 'Aberturas y Vidrios DVH', description: 'Carpintería de aluminio línea pesada, vidrios laminados', color: '#0284C7', isDefault: false },
+  { type: 'egreso', code: 'EGR-SAN', name: 'Instalación Sanitaria y Griferías', description: 'Termofusión, cañerías cloacales, tanques, bombas y griferías', color: '#06B6D4', isDefault: false },
+  { type: 'egreso', code: 'EGR-ELEC', name: 'Instalación Eléctrica e Iluminación', description: 'Tableros, cableado normalizado, térmicas y artefactos LED', color: '#EAB308', isDefault: false },
+  { type: 'egreso', code: 'EGR-GAS', name: 'Instalación de Gas y Calderas', description: 'Cañerías Sigas, llaves de paso, calderas duales y ventilaciones', color: '#F97316', isDefault: false },
+  { type: 'egreso', code: 'EGR-PIS', name: 'Pisos, Porcelanatos y Revestimientos', description: 'Pisos interiores/exteriores, zócalos, adhesivo y pastina', color: '#D97706', isDefault: false },
+  { type: 'egreso', code: 'EGR-YES', name: 'Yesería, Durlock y Cielorrasos', description: 'Yeso proyectado, tabiques placa de yeso y gargantas', color: '#A855F7', isDefault: false },
+  { type: 'egreso', code: 'EGR-PINT', name: 'Pintura e Impermeabilización', description: 'Látex interior, revestimiento plástico tipo Tarquini y membrana', color: '#E11D48', isDefault: false },
+  { type: 'egreso', code: 'EGR-CLIM', name: 'Climatización y Piso Radiante', description: 'Circuitos de piso radiante, colectores y preinstalación split', color: '#7C3AED', isDefault: false },
+  { type: 'egreso', code: 'EGR-HERR', name: 'Herrería de Obra y Barandas', description: 'Portones automáticos, barandas de acero, pérgolas y perfiles', color: '#475569', isDefault: false },
+  { type: 'egreso', code: 'EGR-TECH', name: 'Techos, Cubiertas y Zinguería', description: 'Chapas cincalum, aislación térmica lana de vidrio y canaletas', color: '#0F766E', isDefault: false },
+  { type: 'egreso', code: 'EGR-FLET', name: 'Volquetes, Fletes y Retiro', description: 'Servicio de volquetes, fletes de materiales y grúas pluma', color: '#6366F1', isDefault: false },
+  { type: 'egreso', code: 'EGR-HON', name: 'Honorarios y Dirección de Obra', description: 'Honorarios profesionales, dirección técnica y cálculo estructural', color: '#8B5CF6', isDefault: false },
+  { type: 'egreso', code: 'EGR-PERM', name: 'Derechos Municipales y Planos', description: 'Aprobación de planos, agrimensura, colegio de arquitectos', color: '#EC4899', isDefault: false },
+  { type: 'egreso', code: 'EGR-SEG', name: 'Seguros de Obra, ART y Seguridad', description: 'Pólizas de seguro todo riesgo construcción y cobertura ART', color: '#16A34A', isDefault: false },
+  { type: 'egreso', code: 'EGR-GEN', name: 'Gastos Generales y Pañol', description: 'Herramientas menores, indumentaria, limpieza final y varios', color: '#64748B', isDefault: false },
 ];
 
 export const INITIAL_BUDGETS: BudgetEstimate[] = [

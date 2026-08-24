@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Building2, Save, DollarSign } from 'lucide-react';
 import { Project } from '../types';
 import { parseArgentineNumber } from '../utils/formatters';
@@ -6,22 +6,49 @@ import { parseArgentineNumber } from '../utils/formatters';
 interface ProjectModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (proj: Omit<Project, 'id'>) => void;
+  onSave: (proj: Omit<Project, 'id'>, editId?: string) => void;
+  editingProject?: Project | null;
 }
 
 export const ProjectModal: React.FC<ProjectModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  editingProject,
 }) => {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [address, setAddress] = useState('');
   const [client, setClient] = useState('');
+  const [status, setStatus] = useState<'active' | 'completed' | 'on-hold'>('active');
   const [budgetARS, setBudgetARS] = useState('15000000');
   const [defaultExchangeRate, setDefaultExchangeRate] = useState('180.00');
   const [budgetUSD, setBudgetUSD] = useState((15000000 / 180).toFixed(2));
   const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    if (editingProject) {
+      setName(editingProject.name);
+      setCode(editingProject.code);
+      setAddress(editingProject.address || '');
+      setClient(editingProject.client || '');
+      setStatus(editingProject.status);
+      setBudgetARS(editingProject.budgetARS.toString());
+      setDefaultExchangeRate(editingProject.defaultExchangeRate.toString());
+      setBudgetUSD(editingProject.budgetUSD.toString());
+      setNotes(editingProject.notes || '');
+    } else {
+      setName('');
+      setCode('');
+      setAddress('');
+      setClient('');
+      setStatus('active');
+      setBudgetARS('15000000');
+      setDefaultExchangeRate('180.00');
+      setBudgetUSD((15000000 / 180).toFixed(2));
+      setNotes('');
+    }
+  }, [editingProject, isOpen]);
 
   if (!isOpen) return null;
 
@@ -54,18 +81,21 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     const tc = parseArgentineNumber(defaultExchangeRate) || 180;
     const usd = parseArgentineNumber(budgetUSD) || (tc > 0 ? ars / tc : 0);
 
-    onSave({
-      name: name.trim(),
-      code: code.trim() || `OBRA-${Date.now().toString().slice(-4)}`,
-      address: address.trim(),
-      client: client.trim(),
-      status: 'active',
-      startDate: new Date().toISOString().split('T')[0],
-      budgetARS: ars,
-      budgetUSD: usd,
-      defaultExchangeRate: tc,
-      notes: notes.trim(),
-    });
+    onSave(
+      {
+        name: name.trim(),
+        code: code.trim() || `OBRA-${Date.now().toString().slice(-4)}`,
+        address: address.trim(),
+        client: client.trim(),
+        status: status,
+        startDate: editingProject?.startDate || new Date().toISOString().split('T')[0],
+        budgetARS: ars,
+        budgetUSD: usd,
+        defaultExchangeRate: tc,
+        notes: notes.trim(),
+      },
+      editingProject ? editingProject.id : undefined
+    );
 
     onClose();
   };
@@ -81,8 +111,12 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               <Building2 className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-white">Alta de Nueva Obra</h3>
-              <p className="text-xs text-slate-400">Registra un nuevo frente de trabajo o desarrollo</p>
+              <h3 className="font-bold text-base text-white">
+                {editingProject ? 'Editar Obra' : 'Alta de Nueva Obra'}
+              </h3>
+              <p className="text-xs text-slate-400">
+                {editingProject ? 'Modificar datos, presupuestos y estado de la obra' : 'Registra un nuevo frente de trabajo o desarrollo'}
+              </p>
             </div>
           </div>
           <button
@@ -136,23 +170,40 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
-              Ubicación / Dirección
-            </label>
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Ej: Caracas 2672, CABA"
-              className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Ubicación / Dirección
+              </label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Ej: Caracas 2672, CABA"
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Estado de la Obra
+              </label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as any)}
+                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400 cursor-pointer"
+              >
+                <option value="active">🟢 En Ejecución (Activa)</option>
+                <option value="completed">⚪ Finalizada</option>
+                <option value="on-hold">🟡 En Pausa</option>
+              </select>
+            </div>
           </div>
 
           {/* Budget Dual Inputs */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
             <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
-              Presupuesto Meta Inicial
+              Presupuesto Meta & Tipo de Cambio
             </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -221,7 +272,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-lg transition shadow-md flex items-center gap-2"
             >
               <Save className="h-4 w-4" />
-              <span>Crear Obra</span>
+              <span>{editingProject ? 'Guardar Cambios' : 'Crear Obra'}</span>
             </button>
           </div>
         </form>

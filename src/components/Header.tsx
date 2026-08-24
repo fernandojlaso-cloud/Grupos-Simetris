@@ -10,7 +10,9 @@ import {
   MapPin, 
   User, 
   TrendingUp,
-  AlertCircle
+  AlertCircle,
+  Cloud,
+  CheckCircle2
 } from 'lucide-react';
 import { Project, Currency } from '../types';
 import { formatCurrency } from '../utils/formatters';
@@ -30,6 +32,7 @@ interface HeaderProps {
   totalIncomeUSD: number;
   totalExpenseARS: number;
   totalExpenseUSD: number;
+  isCloudSynced?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -46,6 +49,7 @@ export const Header: React.FC<HeaderProps> = ({
   totalIncomeUSD,
   totalExpenseARS,
   totalExpenseUSD,
+  isCloudSynced = true,
 }) => {
   const currentProject = projects.find((p) => p.id === selectedProjectId);
   const isMacro = selectedProjectId === 'macro';
@@ -66,9 +70,15 @@ export const Header: React.FC<HeaderProps> = ({
             <GrupoSimetrisLogo variant="full" />
             <div className="hidden xl:block h-7 w-px bg-slate-800 ml-1" />
             <div className="hidden xl:block">
-              <span className="text-[11px] font-bold text-slate-300 block uppercase tracking-wider">
-                Control Financiero de Obras
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-300 block uppercase tracking-wider">
+                  Control Financiero de Obras
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-800/50">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Firebase Cloud Activo
+                </span>
+              </div>
               <span className="text-[10px] text-slate-500 font-medium">
                 Origen & Aplicación de Fondos Bimonetario
               </span>

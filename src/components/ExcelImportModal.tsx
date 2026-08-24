@@ -1,0 +1,304 @@
+import React, { useState, useRef } from 'react';
+import { 
+  X, 
+  UploadCloud, 
+  FileSpreadsheet, 
+  Download, 
+  CheckCircle2, 
+  AlertCircle, 
+  ArrowRight,
+  RefreshCw,
+  Layers
+} from 'lucide-react';
+import { Project, AccountCategory, Transaction } from '../types';
+import { parseUploadedFile, downloadExcelTemplate, ParsedRowResult } from '../utils/excelHelper';
+import { formatCurrency, formatDate } from '../utils/formatters';
+
+interface ExcelImportModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  projects: Project[];
+  categories: AccountCategory[];
+  defaultProjectId: string;
+  onImportSuccess: (importedTransactions: Transaction[]) => void;
+}
+
+export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
+  isOpen,
+  onClose,
+  projects,
+  categories,
+  defaultProjectId,
+  onImportSuccess,
+}) => {
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(
+    defaultProjectId === 'macro' ? projects[0]?.id || '' : defaultProjectId
+  );
+  const [isDragging, setIsDragging] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [parsedRows, setParsedRows] = useState<ParsedRowResult[]>([]);
+  const [fileName, setFileName] = useState<string>('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  if (!isOpen) return null;
+
+  const processFile = async (file: File) => {
+    try {
+      setIsProcessing(true);
+      setFileName(file.name);
+      const buffer = await file.arrayBuffer();
+      const rows = parseUploadedFile(buffer, categories);
+      setParsedRows(rows);
+    } catch (err: any) {
+      alert('Error al leer el archivo Excel: ' + (err?.message || 'Formato no soportado'));
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = () => {
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      processFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      processFile(e.target.files[0]);
+    }
+  };
+
+  const handleConfirmImport = () => {
+    if (parsedRows.length === 0) return;
+
+    const validRows = parsedRows.filter((r) => r.isValid);
+    if (validRows.length === 0) {
+      alert('No hay filas válidas para importar.');
+      return;
+    }
+
+    const newTransactions: Transaction[] = validRows.map((row, idx) => {
+      // Find matching category or create ID
+      let matchedCategory = categories.find(
+        (c) => c.type === row.type && (c.name.toLowerCase().includes(row.categoryName.toLowerCase()) || row.categoryName.toLowerCase().includes(c.name.toLowerCase()))
+      );
+
+      if (!matchedCategory) {
+        matchedCategory = categories.find((c) => c.type === row.type);
+      }
+
+      return {
+        id: `tx-import-${Date.now()}-${idx}`,
+        projectId: selectedProjectId,
+        type: row.type,
+        categoryId: matchedCategory ? matchedCategory.id : row.type === 'ingreso' ? 'cat-in-1' : 'cat-mo',
+        date: row.date,
+        concept: row.concept,
+        amountARS: row.amountARS,
+        amountUSD: row.amountUSD,
+        exchangeRate: row.exchangeRate,
+        payerOrRecipient: row.payerOrRecipient || '',
+        paymentMethod: row.paymentMethod || 'Transferencia',
+        status: 'pagado',
+        notes: `Importado desde ${fileName}`,
+      };
+    });
+
+    onImportSuccess(newTransactions);
+    onClose();
+  };
+
+  const validCount = parsedRows.filter((r) => r.isValid).length;
+  const invalidCount = parsedRows.length - validCount;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden text-slate-100 max-h-[92vh] flex flex-col">
+        
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-800/80">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+              <FileSpreadsheet className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="font-bold text-base text-white">Importador Inteligente de Excel (.xlsx / .csv)</h3>
+              <p className="text-xs text-slate-400">
+                Carga masiva de comprobantes, mano de obra, materiales y origen de fondos
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Content Body */}
+        <div className="p-6 overflow-y-auto space-y-5 flex-1">
+          
+          {/* Obra selector & Download template bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-950/80 p-4 rounded-xl border border-slate-800">
+            <div>
+              <label className="block text-xs font-semibold text-amber-400 uppercase tracking-wider mb-1">
+                Obra a la que se imputarán los registros:
+              </label>
+              <select
+                id="import-project-select"
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+                className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 font-medium focus:outline-none focus:border-amber-400 cursor-pointer"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    🏗️ {p.name} ({p.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              onClick={downloadExcelTemplate}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition self-start sm:self-end"
+            >
+              <Download className="h-4 w-4 text-emerald-400" />
+              <span>Descargar Plantilla Modelo Excel</span>
+            </button>
+          </div>
+
+          {/* Upload Drop Zone */}
+          <div
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition flex flex-col items-center justify-center gap-3 ${
+              isDragging
+                ? 'border-emerald-500 bg-emerald-950/20'
+                : 'border-slate-700 bg-slate-950/40 hover:border-slate-600 hover:bg-slate-950/60'
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx, .xls, .csv"
+              onChange={handleFileInputChange}
+              className="hidden"
+            />
+            <div className="p-4 rounded-full bg-slate-800 text-emerald-400">
+              <UploadCloud className="h-8 w-8" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-slate-200">
+                {fileName ? `Archivo cargado: ${fileName}` : 'Haz clic o arrastra tu archivo Excel / CSV aquí'}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                Soporta formato columnar unificado o pestañas con Origen / Mano de Obra / Materiales
+              </p>
+            </div>
+          </div>
+
+          {/* Preview Table */}
+          {parsedRows.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <h4 className="font-bold text-sm text-slate-100">
+                    Previsualización de Filas ({parsedRows.length} detectadas)
+                  </h4>
+                  <span className="text-[11px] bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 font-medium">
+                    {validCount} válidas
+                  </span>
+                  {invalidCount > 0 && (
+                    <span className="text-[11px] bg-rose-950 text-rose-300 px-2 py-0.5 rounded border border-rose-800 font-medium">
+                      {invalidCount} con observaciones
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="border border-slate-800 rounded-xl overflow-x-auto max-h-60">
+                <table className="w-full text-left text-xs text-slate-300">
+                  <thead className="bg-slate-950 text-slate-400 sticky top-0 uppercase tracking-wider font-semibold border-b border-slate-800">
+                    <tr>
+                      <th className="py-2.5 px-3">Fecha</th>
+                      <th className="py-2.5 px-3">Tipo</th>
+                      <th className="py-2.5 px-3">Rubro / Cuenta</th>
+                      <th className="py-2.5 px-3">Concepto</th>
+                      <th className="py-2.5 px-3 text-right">Monto $</th>
+                      <th className="py-2.5 px-2 text-center">t.c.</th>
+                      <th className="py-2.5 px-3 text-right text-emerald-400">Monto u$s</th>
+                      <th className="py-2.5 px-3 text-center">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60 font-normal">
+                    {parsedRows.map((r, i) => (
+                      <tr key={i} className={`hover:bg-slate-800/30 ${!r.isValid ? 'bg-rose-950/20' : ''}`}>
+                        <td className="py-2 px-3 whitespace-nowrap font-mono">{formatDate(r.date)}</td>
+                        <td className="py-2 px-3 whitespace-nowrap">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            r.type === 'ingreso' ? 'bg-emerald-950 text-emerald-300' : 'bg-rose-950 text-rose-300'
+                          }`}>
+                            {r.type === 'ingreso' ? 'Ingreso' : 'Egreso'}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap text-slate-300">{r.categoryName}</td>
+                        <td className="py-2 px-3 max-w-[240px] truncate text-slate-200">{r.concept}</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-slate-100">{formatCurrency(r.amountARS, 'ARS')}</td>
+                        <td className="py-2 px-2 text-center font-mono text-amber-300">{r.exchangeRate.toFixed(2)}</td>
+                        <td className="py-2 px-3 text-right font-mono font-bold text-emerald-400">{formatCurrency(r.amountUSD, 'USD')}</td>
+                        <td className="py-2 px-3 text-center">
+                          {r.isValid ? (
+                            <CheckCircle2 className="h-4 w-4 text-emerald-400 inline" />
+                          ) : (
+                            <AlertCircle className="h-4 w-4 text-rose-400 inline" title={r.errors.join(', ')} />
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-4 bg-slate-800/80 border-t border-slate-800 flex items-center justify-between">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs rounded-lg transition"
+          >
+            Cancelar
+          </button>
+
+          <button
+            onClick={handleConfirmImport}
+            disabled={parsedRows.length === 0 || validCount === 0}
+            className={`px-5 py-2 font-bold text-xs rounded-lg transition shadow-md flex items-center gap-2 ${
+              parsedRows.length > 0 && validCount > 0
+                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+            }`}
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            <span>Confirmar e Importar {validCount} Filas</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

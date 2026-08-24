@@ -39,11 +39,12 @@ export const parseArgentineNumber = (value: string | number | undefined | null):
   if (typeof value === 'number') return isNaN(value) ? 0 : value;
   
   let str = String(value).trim();
-  if (!str || str === '-' || str === 'N/A' || str === 'null') return 0;
+  if (!str || str === '-' || str === 'N/A' || str === 'null' || str === 'undefined' || str === '$ -' || str === '$ -  ') return 0;
   
-  // Clean currency symbols and special chars ($, u$s, usd, ARS, spaces)
+  // Clean currency symbols and special chars ($, u$s, usd, ARS, spaces, non-breaking spaces)
+  str = str.replace(/[\u00A0\u1680\u180E\u2000-\u200B\u202F\u205F\u3000\uFEFF]/g, ' ');
   str = str.replace(/[$\s]/g, '');
-  str = str.replace(/u\$s/gi, '').replace(/usd/gi, '').replace(/ars/gi, '');
+  str = str.replace(/u\$s/gi, '').replace(/usd/gi, '').replace(/ars/gi, '').replace(/us\$/gi, '').replace(/u\$d/gi, '');
   str = str.trim();
   if (!str) return 0;
 
@@ -73,7 +74,7 @@ export const parseArgentineNumber = (value: string | number | undefined | null):
       str = str.replace(/\./g, '');
     } else {
       // Single dot: e.g. 7.500 (thousands in AR) vs 175.50 (decimal)
-      // If exactly 3 digits after dot, it's Argentine thousands (e.g. 7.500, 1.000, 150.000)
+      // If exactly 3 digits after dot and before dot <= 3 digits, it's Argentine thousands (e.g. 7.500, 1.000, 150.000)
       if (/^\d{1,3}\.\d{3}$/.test(str)) {
         str = str.replace('.', '');
       }
@@ -86,11 +87,11 @@ export const parseArgentineNumber = (value: string | number | undefined | null):
 };
 
 export const formatDate = (dateStr: string): string => {
-  if (!dateStr) return '-';
+  if (!dateStr || dateStr.toLowerCase().includes('fecha')) return '-';
   try {
     // Check if format is YYYY-MM-DD
     const parts = dateStr.split('-');
-    if (parts.length === 3) {
+    if (parts.length === 3 && parts[0].length === 4) {
       return `${parts[2]}/${parts[1]}/${parts[0]}`;
     }
     // Check if DD/MM/YYYY
@@ -107,8 +108,11 @@ export const formatDate = (dateStr: string): string => {
 };
 
 export const parseToISO = (value: any): string => {
-  if (!value) return new Date().toISOString().split('T')[0];
+  if (value === undefined || value === null || value === '') {
+    return new Date().toISOString().split('T')[0];
+  }
   
+  // 1. JS Date object
   if (value instanceof Date && !isNaN(value.getTime())) {
     const year = value.getFullYear();
     const month = String(value.getMonth() + 1).padStart(2, '0');
@@ -116,8 +120,27 @@ export const parseToISO = (value: any): string => {
     return `${year}-${month}-${day}`;
   }
 
+  // 2. Excel serial date number (e.g. 44119 = 2020-10-15)
+  if (typeof value === 'number' && value > 25000 && value < 75000) {
+    try {
+      const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+      const dateObj = new Date(excelEpoch.getTime() + value * 86400000);
+      if (!isNaN(dateObj.getTime())) {
+        const year = dateObj.getUTCFullYear();
+        const month = String(dateObj.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(dateObj.getUTCDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   const dateStr = String(value).trim();
-  if (!dateStr) return new Date().toISOString().split('T')[0];
+  if (!dateStr || dateStr.toLowerCase().includes('fecha')) {
+    return new Date().toISOString().split('T')[0];
+  }
+  
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
   
   // Handles DD/MM/YYYY or DD-MM-YYYY or MM/DD/YYYY
@@ -143,5 +166,5 @@ export const parseToISO = (value: any): string => {
     return `${year}-${month}-${day}`;
   }
 
-  return dateStr;
+  return new Date().toISOString().split('T')[0];
 };

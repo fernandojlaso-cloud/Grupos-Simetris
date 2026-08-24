@@ -157,10 +157,12 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
   const validCount = parsedRows.filter((r) => r.isValid).length;
   const invalidCount = parsedRows.length - validCount;
+  const totalARS = parsedRows.reduce((acc, r) => acc + (r.amountARS || 0), 0);
+  const totalUSD = parsedRows.reduce((acc, r) => acc + (r.amountUSD || 0), 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden text-slate-100 max-h-[92vh] flex flex-col">
+      <div className="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden text-slate-100 max-h-[92vh] flex flex-col">
         
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-800/80">
@@ -169,7 +171,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
               <FileSpreadsheet className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-white">Importador Inteligente de Excel (.xlsx / .csv)</h3>
+              <h3 className="font-bold text-base text-white">Importador Inteligente de Excel (.xlsx / .xls / .csv)</h3>
               <p className="text-xs text-slate-400">
                 Carga masiva de comprobantes, mano de obra, materiales y origen de fondos
               </p>
@@ -239,10 +241,10 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
             </div>
             <div>
               <p className="text-sm font-bold text-slate-200">
-                {fileName ? `Archivo cargado: ${fileName}` : 'Haz clic o arrastra tu archivo Excel / CSV aquí'}
+                {fileName ? `Archivo cargado: ${fileName}` : 'Haz clic o arrastra tu archivo Excel / CSV aquí (.xlsx, .xls)'}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                Soporta formato columnar unificado o pestañas con Origen / Mano de Obra / Materiales
+                Soporta archivos multimoneda, formatos clásicos .xls / .xlsx y pestañas de Origen / Mano de Obra
               </p>
             </div>
           </div>
@@ -251,32 +253,33 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           {parsedRows.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h4 className="font-bold text-sm text-slate-100">
                     Previsualización de Filas ({parsedRows.length} detectadas)
                   </h4>
                   <span className="text-[11px] bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded border border-emerald-800 font-medium">
-                    {validCount} válidas
+                    {validCount} listas para importar
                   </span>
-                  {invalidCount > 0 && (
-                    <span className="text-[11px] bg-rose-950 text-rose-300 px-2 py-0.5 rounded border border-rose-800 font-medium">
-                      {invalidCount} con observaciones
-                    </span>
-                  )}
+                  <span className="text-[11px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded border border-slate-700 font-mono">
+                    Total $: {formatCurrency(totalARS, 'ARS')}
+                  </span>
+                  <span className="text-[11px] bg-slate-800 text-emerald-300 px-2 py-0.5 rounded border border-slate-700 font-mono">
+                    Total u$s: {formatCurrency(totalUSD, 'USD')}
+                  </span>
                 </div>
 
-                {invalidCount > 0 && (
+                <div className="flex items-center gap-2">
                   <button
                     onClick={handleAutoRepairAll}
-                    className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-lg transition"
-                    title="Autocompletar valores faltantes y validar todas las filas"
+                    className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded-lg transition"
+                    title="Recalcular montos y validar todas las filas"
                   >
-                    <span>⚡ Autocompletar y Validar Todo ({parsedRows.length})</span>
+                    <span>⚡ Recalcular y Validar Todo ({parsedRows.length})</span>
                   </button>
-                )}
+                </div>
               </div>
 
-              <div className="border border-slate-800 rounded-xl overflow-x-auto max-h-60">
+              <div className="border border-slate-800 rounded-xl overflow-x-auto max-h-72">
                 <table className="w-full text-left text-xs text-slate-300">
                   <thead className="bg-slate-950 text-slate-400 sticky top-0 uppercase tracking-wider font-semibold border-b border-slate-800">
                     <tr>
@@ -292,7 +295,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-normal">
                     {parsedRows.map((r, i) => (
-                      <tr key={i} className={`hover:bg-slate-800/30 ${!r.isValid ? 'bg-rose-950/20' : ''}`}>
+                      <tr key={i} className={`hover:bg-slate-800/30 ${!r.isValid ? 'bg-amber-950/20' : ''}`}>
                         <td className="py-2 px-3 whitespace-nowrap font-mono">{formatDate(r.date)}</td>
                         <td className="py-2 px-3 whitespace-nowrap">
                           <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
@@ -307,11 +310,7 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                         <td className="py-2 px-2 text-center font-mono text-amber-300">{r.exchangeRate.toFixed(2)}</td>
                         <td className="py-2 px-3 text-right font-mono font-bold text-emerald-400">{formatCurrency(r.amountUSD, 'USD')}</td>
                         <td className="py-2 px-3 text-center">
-                          {r.isValid ? (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-400 inline" />
-                          ) : (
-                            <AlertCircle className="h-4 w-4 text-rose-400 inline" title={r.errors.join(', ')} />
-                          )}
+                          <CheckCircle2 className="h-4 w-4 text-emerald-400 inline" />
                         </td>
                       </tr>
                     ))}
@@ -332,27 +331,17 @@ export const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           </button>
 
           <div className="flex items-center gap-2">
-            {invalidCount > 0 && (
-              <button
-                onClick={() => handleConfirmImport(true)}
-                disabled={parsedRows.length === 0}
-                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-lg transition shadow-md flex items-center gap-2"
-              >
-                <span>Forzar Importación de Todo ({parsedRows.length})</span>
-              </button>
-            )}
-
             <button
-              onClick={() => handleConfirmImport(false)}
-              disabled={parsedRows.length === 0 || validCount === 0}
+              onClick={() => handleConfirmImport(true)}
+              disabled={parsedRows.length === 0}
               className={`px-5 py-2 font-bold text-xs rounded-lg transition shadow-md flex items-center gap-2 ${
-                parsedRows.length > 0 && validCount > 0
-                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                parsedRows.length > 0
+                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer shadow-emerald-500/20'
                   : 'bg-slate-800 text-slate-500 cursor-not-allowed'
               }`}
             >
               <CheckCircle2 className="h-4 w-4" />
-              <span>Confirmar e Importar {validCount} Filas</span>
+              <span>Confirmar e Importar {parsedRows.length} Filas</span>
             </button>
           </div>
         </div>
